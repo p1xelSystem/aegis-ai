@@ -2,7 +2,9 @@ name: Aegis run
 
 on:
   schedule:
-    - cron: "30 6 * * *"
+    - cron: "10 7 * * *"   # Instance A: 7:10 AM Central
+      timezone: "America/Chicago"
+    - cron: "40 12 * * *"  # Instance B: 12:40 PM Central (overlaps A, runs to 3:00 PM)
       timezone: "America/Chicago"
 
   workflow_dispatch:
@@ -26,8 +28,9 @@ on:
 permissions:
   contents: read
 
+# One group per run so several instances can run at the same time.
 concurrency:
-  group: aegis-chat-session
+  group: aegis-${{ github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -120,7 +123,28 @@ jobs:
               )
           PY
 
+      - name: Compute session length
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            now=$(date +%s)
+            end=$(TZ=America/Chicago date -d "today 15:00" +%s)
+            mins=$(( (end - now) / 60 ))
+            if [ "$mins" -lt 1 ]; then
+              echo "Already past 3:00 PM Central; nothing to run."
+              echo "SKIP_RUN=true" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            if [ "$mins" -gt 345 ]; then
+              mins=345
+            fi
+            echo "RUN_MINUTES=${mins}" >> "$GITHUB_ENV"
+          else
+            echo "RUN_MINUTES=${{ inputs.duration_minutes || '240' }}" >> "$GITHUB_ENV"
+          fi
+
       - name: Run Aegis
+        if: env.SKIP_RUN != 'true'
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           SITE_USERNAME: ${{ secrets.SITE_USERNAME }}
@@ -128,7 +152,6 @@ jobs:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
 
           SEND_ENABLED: ${{ github.event_name == 'schedule' && 'true' || (inputs.send_enabled && 'true' || 'false') }}
-          RUN_MINUTES: ${{ inputs.duration_minutes || '240' }}
 
           GROQ_MODEL: "openai/gpt-oss-120b"
           CONTROL_PROJECT: "database-2-a5b32"
@@ -140,12 +163,16 @@ jobs:
         shell: bash
         run: |
           case "$RUN_MINUTES" in
-            240|300|350) ;;
-            *)
+            ''|*[!0-9]*)
               echo "Invalid session duration."
               exit 1
               ;;
           esac
+
+          if [ "$RUN_MINUTES" -lt 1 ] || [ "$RUN_MINUTES" -gt 350 ]; then
+            echo "Session duration out of range."
+            exit 1
+          fi
 
           {
             echo "## Aegis session"
