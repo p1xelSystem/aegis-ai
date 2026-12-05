@@ -29,9 +29,11 @@ from firestore_http import error_detail, fetch, retry_after
 MAIN = "cf-minecraft-767a6"
 
 MESSAGE_SERVERS = (
-    "aegis-database1",
-    "aegis-database2",
-    "aegis-database3",
+    "database-1-ec196",
+    "database-2-a5b32",
+    "database-3-9462a",
+    "database-4-51de2",
+    "database-5-a3d2d",
 )
 
 ACCOUNT_MIRROR_SERVERS = (
