@@ -686,7 +686,6 @@ class Worker:
                     "from": [
                         {
                             "collectionId": "messages",
-                            "allDescendants": True,
                         }
                     ],
                     "orderBy": [
